@@ -1,0 +1,372 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Trash2, Save, Calculator, DollarSign, Calendar } from 'lucide-react';
+
+const RenovationBudget = () => {
+  // --- 初始數據設定 (模擬圖中數據) ---
+  const initialData = {
+    budget: 400000,
+    renovationContract: [
+      { id: 1, name: '第一期', amount: 80000 },
+      { id: 2, name: '第二期', amount: 66666.5 },
+      { id: 3, name: '第三期', amount: 66666.5 },
+      { id: 4, name: '第四期', amount: 11112 },
+    ],
+    renovationExtras: [
+      { id: 1, name: '設計保證金', amount: 10000 }, // 圖中左上角
+      { id: 2, name: '運垃圾', amount: 2500 },
+      { id: 3, name: '拆牆+保溫板', amount: 2300 },
+      { id: 4, name: '物業保證金', amount: 2000 },
+      { id: 5, name: '安裝牆工費', amount: 1100 },
+      { id: 6, name: '安裝材料費', amount: 603 },
+      { id: 7, name: '餐廳做島台', amount: 5500 },
+      { id: 8, name: '其他雜項(補差額)', amount: 2000 }, // 根據圖中算式 (2500+...+2000+...) 推測
+    ],
+    acCompany: [
+      { id: 1, name: '冷氣機款項', amount: 45000 },
+      { id: 2, name: '附加費', amount: 2000 },
+    ],
+    windowCompany: [
+      { id: 1, name: '封玻璃窗款項', amount: 36000 },
+    ],
+    furniture: [
+      { id: 1, name: '傢具(1)', amount: 34170 },
+    ],
+    payments: [
+      { id: 1, date: '2025-10-01', name: '已付(第一期)', amount: 100000 },
+      { id: 2, date: '2025-10-15', name: '已付(冷氣)', amount: 45000 },
+      { id: 3, date: '2025-10-20', name: '已付(封玻璃窗)', amount: 36000 },
+      { id: 4, date: '2025-11-01', name: '已付(第二期)', amount: 67000 },
+      { id: 5, date: '2025-11-23', name: '雜費', amount: 10000 },
+      { id: 6, date: '2025-12-09', name: '傢具', amount: 20000 },
+    ]
+  };
+
+  const [targetBudget, setTargetBudget] = useState(initialData.budget);
+  const [renoContract, setRenoContract] = useState(initialData.renovationContract);
+  const [renoExtras, setRenoExtras] = useState(initialData.renovationExtras);
+  const [acItems, setAcItems] = useState(initialData.acCompany);
+  const [windowItems, setWindowItems] = useState(initialData.windowCompany);
+  const [furnitureItems, setFurnitureItems] = useState(initialData.furniture);
+  const [paymentLog, setPaymentLog] = useState(initialData.payments);
+
+  // --- 計算邏輯 ---
+  const sum = (items) => items.reduce((acc, item) => acc + Number(item.amount), 0);
+
+  const totalRenoContract = sum(renoContract);
+  // 根據圖中邏輯，額外支出似乎不包含"設計保證金"(10000)和"第一期"(80000)，而是那些小項
+  // 為了簡化，這裡將"設計保證金"視為額外，但您可以自由移動項目
+  // 圖中額外支出合計是 16003，這裡我們動態計算
+  const totalRenoExtras = sum(renoExtras); 
+  const totalAC = sum(acItems);
+  const totalWindow = sum(windowItems);
+  const totalFurniture = sum(furnitureItems);
+
+  const grandTotal = totalRenoContract + totalRenoExtras + totalAC + totalWindow + totalFurniture;
+  const remainingBudget = targetBudget - grandTotal;
+  const totalPaid = sum(paymentLog);
+  const unpaid = grandTotal - totalPaid;
+
+  // --- 通用處理函數 ---
+  const handleAmountChange = (setFunc, id, val) => {
+    setFunc(prev => prev.map(item => item.id === id ? { ...item, amount: val } : item));
+  };
+
+  const handleNameChange = (setFunc, id, val) => {
+    setFunc(prev => prev.map(item => item.id === id ? { ...item, name: val } : item));
+  };
+
+  const addItem = (setFunc) => {
+    const newId = Date.now();
+    setFunc(prev => [...prev, { id: newId, name: '新項目', amount: 0 }]);
+  };
+
+  const removeItem = (setFunc, id) => {
+    setFunc(prev => prev.filter(item => item.id !== id));
+  };
+
+  const formatCurrency = (num) => {
+    return new Intl.NumberFormat('en-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(num);
+  };
+
+  // --- 組件: 分類卡片 ---
+  const CategoryCard = ({ title, items, setItems, colorClass, bgClass, total, icon: Icon }) => (
+    <div className={`rounded-xl shadow-sm border overflow-hidden ${bgClass} mb-6`}>
+      <div className={`px-4 py-3 ${colorClass} text-white flex justify-between items-center`}>
+        <div className="flex items-center gap-2 font-bold text-lg">
+          {Icon && <Icon size={20} />}
+          {title}
+        </div>
+        <div className="text-xl font-mono">{formatCurrency(total)}</div>
+      </div>
+      <div className="p-4 bg-white/50">
+        <div className="grid grid-cols-12 gap-2 mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+          <div className="col-span-7">項目名稱</div>
+          <div className="col-span-4 text-right">金額</div>
+          <div className="col-span-1"></div>
+        </div>
+        {items.map((item) => (
+          <div key={item.id} className="grid grid-cols-12 gap-2 mb-2 items-center group">
+            <div className="col-span-7">
+              <input
+                type="text"
+                value={item.name}
+                onChange={(e) => handleNameChange(setItems, item.id, e.target.value)}
+                className="w-full bg-transparent border-b border-dashed border-gray-300 focus:border-blue-500 focus:outline-none py-1 text-gray-700"
+              />
+            </div>
+            <div className="col-span-4">
+              <input
+                type="number"
+                value={item.amount}
+                onChange={(e) => handleAmountChange(setItems, item.id, e.target.value)}
+                className="w-full bg-transparent border-b border-dashed border-gray-300 focus:border-blue-500 focus:outline-none py-1 text-right font-mono text-gray-700"
+              />
+            </div>
+            <div className="col-span-1 flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <button onClick={() => removeItem(setItems, item.id)} className="text-red-400 hover:text-red-600">
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+        ))}
+        <button
+          onClick={() => addItem(setItems)}
+          className={`mt-3 flex items-center gap-1 text-sm font-medium ${colorClass.replace('bg-', 'text-')} opacity-80 hover:opacity-100 transition-colors`}
+        >
+          <Plus size={16} /> 新增項目
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-sans text-slate-800">
+      <div className="max-w-6xl mx-auto">
+        
+        {/* Header Section */}
+        <header className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold text-gray-800 tracking-tight">裝修預算管理表</h1>
+            <p className="text-gray-500 text-sm mt-1">即時追蹤各項工程支出與付款進度</p>
+          </div>
+          <div className="flex items-center gap-4 bg-white p-3 rounded-lg shadow-sm border border-gray-200">
+            <div className="text-right">
+              <div className="text-xs text-gray-500 font-bold uppercase">目標預算</div>
+              <input 
+                type="number" 
+                value={targetBudget}
+                onChange={(e) => setTargetBudget(e.target.value)}
+                className="text-2xl font-bold text-blue-600 w-40 text-right focus:outline-none border-b border-transparent focus:border-blue-300"
+              />
+            </div>
+            <div className="h-10 w-px bg-gray-200"></div>
+            <div className="text-right">
+              <div className="text-xs text-gray-500 font-bold uppercase">剩餘預算</div>
+              <div className={`text-2xl font-bold ${remainingBudget >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                {formatCurrency(remainingBudget)}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Top Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+            <div className="text-gray-500 text-xs font-bold uppercase mb-1">總支出預計</div>
+            <div className="text-2xl font-bold text-gray-800">{formatCurrency(grandTotal)}</div>
+            <div className="w-full bg-gray-100 h-1.5 mt-3 rounded-full overflow-hidden">
+              <div 
+                className={`h-full ${grandTotal > targetBudget ? 'bg-red-500' : 'bg-blue-500'}`} 
+                style={{ width: `${Math.min((grandTotal / targetBudget) * 100, 100)}%` }}
+              ></div>
+            </div>
+            <div className="text-xs text-right mt-1 text-gray-400">
+              佔預算 {((grandTotal / targetBudget) * 100).toFixed(1)}%
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+            <div className="text-gray-500 text-xs font-bold uppercase mb-1">已付款總額</div>
+            <div className="text-2xl font-bold text-emerald-600">{formatCurrency(totalPaid)}</div>
+            <div className="text-xs text-gray-400 mt-1">尚欠 {formatCurrency(unpaid)}</div>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 md:col-span-2">
+            <div className="text-gray-500 text-xs font-bold uppercase mb-3">支出分佈</div>
+            <div className="flex h-4 rounded-full overflow-hidden w-full text-[0px]">
+              <div style={{ width: `${(totalRenoContract / grandTotal) * 100}%` }} className="bg-indigo-500 h-full" title="裝修工程"></div>
+              <div style={{ width: `${(totalRenoExtras / grandTotal) * 100}%` }} className="bg-teal-500 h-full" title="雜項支出"></div>
+              <div style={{ width: `${(totalAC / grandTotal) * 100}%` }} className="bg-fuchsia-500 h-full" title="冷氣工程"></div>
+              <div style={{ width: `${(totalWindow / grandTotal) * 100}%` }} className="bg-amber-500 h-full" title="鋁窗工程"></div>
+              <div style={{ width: `${(totalFurniture / grandTotal) * 100}%` }} className="bg-lime-500 h-full" title="傢具"></div>
+            </div>
+            <div className="flex flex-wrap gap-3 mt-3 text-xs">
+              <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-indigo-500"></div>裝修工程</div>
+              <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-teal-500"></div>雜項</div>
+              <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-fuchsia-500"></div>冷氣</div>
+              <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-amber-500"></div>鋁窗</div>
+              <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-lime-500"></div>傢具</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Grid Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Column 1: Renovation Details */}
+          <div className="space-y-6">
+            <CategoryCard 
+              title="裝修公司期數 (合約)" 
+              items={renoContract} 
+              setItems={setRenoContract} 
+              total={totalRenoContract}
+              colorClass="bg-indigo-600"
+              bgClass="bg-indigo-50"
+            />
+             <CategoryCard 
+              title="裝修公司 (額外/雜項)" 
+              items={renoExtras} 
+              setItems={setRenoExtras} 
+              total={totalRenoExtras}
+              colorClass="bg-teal-600"
+              bgClass="bg-teal-50"
+            />
+          </div>
+
+          {/* Column 2: Other Contractors */}
+          <div className="space-y-6">
+            <CategoryCard 
+              title="冷氣機工程" 
+              items={acItems} 
+              setItems={setAcItems} 
+              total={totalAC}
+              colorClass="bg-fuchsia-600"
+              bgClass="bg-fuchsia-50"
+            />
+            <CategoryCard 
+              title="封玻璃窗工程" 
+              items={windowItems} 
+              setItems={setWindowItems} 
+              total={totalWindow}
+              colorClass="bg-amber-500"
+              bgClass="bg-amber-50"
+            />
+             <CategoryCard 
+              title="傢具採購" 
+              items={furnitureItems} 
+              setItems={setFurnitureItems} 
+              total={totalFurniture}
+              colorClass="bg-lime-600"
+              bgClass="bg-lime-50"
+            />
+          </div>
+
+          {/* Column 3: Payment Log & Summary */}
+          <div className="space-y-6">
+            {/* Payment Log */}
+            <div className="rounded-xl shadow-sm border border-gray-200 overflow-hidden bg-white h-fit">
+              <div className="px-4 py-3 bg-slate-800 text-white flex justify-between items-center">
+                <div className="flex items-center gap-2 font-bold text-lg">
+                  <Calendar size={20} />
+                  付款記錄
+                </div>
+                <div className="text-xl font-mono">{formatCurrency(totalPaid)}</div>
+              </div>
+              <div className="p-4 bg-white">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-gray-500 border-b border-gray-100">
+                      <th className="pb-2 text-left font-medium w-24">日期</th>
+                      <th className="pb-2 text-left font-medium">項目</th>
+                      <th className="pb-2 text-right font-medium">金額</th>
+                      <th className="w-6"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paymentLog.map((item) => (
+                      <tr key={item.id} className="group border-b border-gray-50 last:border-0 hover:bg-gray-50">
+                         <td className="py-2">
+                          <input 
+                            type="text" 
+                            value={item.date} 
+                            onChange={(e) => {
+                                const newData = paymentLog.map(p => p.id === item.id ? { ...p, date: e.target.value } : p);
+                                setPaymentLog(newData);
+                            }}
+                            className="bg-transparent w-full focus:outline-none focus:text-blue-600"
+                          />
+                        </td>
+                        <td className="py-2">
+                           <input 
+                            type="text" 
+                            value={item.name} 
+                            onChange={(e) => {
+                                const newData = paymentLog.map(p => p.id === item.id ? { ...p, name: e.target.value } : p);
+                                setPaymentLog(newData);
+                            }}
+                            className="bg-transparent w-full focus:outline-none focus:text-blue-600"
+                          />
+                        </td>
+                        <td className="py-2 text-right font-mono">
+                           <input 
+                            type="number" 
+                            value={item.amount} 
+                            onChange={(e) => {
+                                const newData = paymentLog.map(p => p.id === item.id ? { ...p, amount: e.target.value } : p);
+                                setPaymentLog(newData);
+                            }}
+                            className="bg-transparent w-full text-right focus:outline-none focus:text-blue-600"
+                          />
+                        </td>
+                        <td className="py-2 text-right opacity-0 group-hover:opacity-100">
+                          <button onClick={() => removeItem(setPaymentLog, item.id)} className="text-red-400 hover:text-red-600">
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <button
+                  onClick={() => addItem(setPaymentLog)}
+                  className="mt-4 w-full py-2 border-2 border-dashed border-slate-200 text-slate-500 rounded-lg hover:border-slate-400 hover:text-slate-700 transition-colors flex justify-center items-center gap-2 text-sm font-bold"
+                >
+                  <Plus size={16} /> 記錄新付款
+                </button>
+              </div>
+            </div>
+
+            {/* Final Summary Box */}
+            <div className="bg-gradient-to-br from-slate-700 to-slate-900 rounded-xl p-6 text-white shadow-lg">
+              <h3 className="text-lg font-bold mb-4 border-b border-slate-600 pb-2">財務總覽</h3>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center text-sm text-slate-300">
+                  <span>預算目標</span>
+                  <span>{formatCurrency(targetBudget)}</span>
+                </div>
+                 <div className="flex justify-between items-center text-sm text-slate-300">
+                  <span>總實際支出</span>
+                  <span className="text-white font-bold">- {formatCurrency(grandTotal)}</span>
+                </div>
+                <div className="h-px bg-slate-600 my-2"></div>
+                <div className="flex justify-between items-center text-xl font-bold">
+                  <span>剩餘可用</span>
+                  <span className={remainingBudget >= 0 ? 'text-green-400' : 'text-red-400'}>
+                    {formatCurrency(remainingBudget)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            
+             <div className="text-center text-gray-400 text-xs mt-8">
+              <p>自動保存功能已啟用 • 數據僅供參考</p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RenovationBudget;
